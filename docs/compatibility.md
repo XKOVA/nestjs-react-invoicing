@@ -6,11 +6,11 @@
 | --------------------------- | --------------------------------------------------------- |
 | Node / npm                  | 22.23.4 / 10.9.9                                          |
 | TypeScript                  | 5.9.3, strict                                             |
-| NestJS / Swagger            | 12.3.3 / 12.1.0                                           |
-| React / Vite / React plugin | 19.3.1 / 8.3.5 / 6.2.1                                    |
-| Server SDK / openid-client  | `@xkova/sdk` 0.1.0-alpha.19 (exact pin) / 6.8.9           |
-| Zod / pg / Vitest           | 4.6.7 / 8.23.1 / 5.1.0                                    |
-| Playwright / Chromium / axe | 1.64.1 / 156.0.8078.4 / 4.14.0                            |
+| NestJS / Swagger            | 12.6.3 / 12.1.3                                           |
+| React / Vite / React plugin | 19.3.1 / 8.4.1 / 6.3.1                                    |
+| Server SDK / openid-client  | `@xkova/sdk` 0.1.0-alpha.19 (exact pin) / 6.9.1           |
+| Zod / pg / Vitest           | 4.6.7 / 8.23.1 / 5.1.2                                    |
+| Playwright / Chromium / axe | 1.65.2 / 159.0.8154.6 / 4.14.1                            |
 | PostgreSQL                  | 17.11, digest-pinned multi-architecture image             |
 | Platform                    | Local macOS arm64; Linux GitHub CI is configured, not run |
 
