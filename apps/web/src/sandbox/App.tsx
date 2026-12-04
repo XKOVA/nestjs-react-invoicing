@@ -13,9 +13,11 @@ import {
   isLiveChainReady,
   liveReadinessSchema,
   liveSessionSchema,
+  memberProviderIdSchema,
   type LiveAsset,
   type LiveDraftInput,
   type LiveInvoice,
+  type MemberProviderId,
 } from '@starter/contracts';
 import { request, RequestFailure } from '../api/client.js';
 import { amountError } from '../components/amount.js';
@@ -40,7 +42,7 @@ const runtimeSchema = z
     mode: z.literal('sandbox'),
     evidence: z.enum(['sandbox', 'synthetic']),
     starter: z.literal('invoicing'),
-    providers: z.array(z.enum(['auth0', 'cognito'])),
+    providers: z.array(memberProviderIdSchema),
     identity: z.literal('member'),
     apiOrigin: z.string(),
     workspaceId: z.string(),
@@ -48,6 +50,13 @@ const runtimeSchema = z
     realSigning: z.literal('controlled-member-action'),
   })
   .strict();
+/** Button and status label for a provider slot. Rename `oidc` to your provider's name if you use that slot. */
+const providerName = (provider: MemberProviderId) =>
+  provider === 'auth0'
+    ? 'Auth0'
+    : provider === 'cognito'
+      ? 'Cognito'
+      : 'Single Sign-On';
 const policySchema = z
   .object({
     type: z.enum(['tos', 'privacy', 'marketing']),
@@ -578,7 +587,7 @@ export function SandboxApp() {
     }
     return identity.current === actor ? result : undefined;
   }
-  async function launch(provider: string) {
+  async function launch(provider: MemberProviderId) {
     await act(async () => {
       const start = await request(`/auth/${provider}/start`, launchSchema, {
         body: {},
@@ -735,10 +744,11 @@ export function SandboxApp() {
     if (value && actor === identity.current) setReceipt(value);
   }
   const parameters = new URLSearchParams(location.search),
-    recoveryProvider = parameters.get('provider');
+    recoveryProvider = memberProviderIdSchema.safeParse(
+      parameters.get('provider'),
+    ).data;
   const authRecoverable =
-    parameters.get('auth') === 'recoverable' &&
-    ['auth0', 'cognito'].includes(recoveryProvider ?? '');
+    parameters.get('auth') === 'recoverable' && recoveryProvider !== undefined;
   return (
     <>
       <a className="skip" href="#main">
@@ -836,7 +846,7 @@ export function SandboxApp() {
                       disabled={busy}
                       onClick={() => void launch(provider)}
                     >
-                      Continue With {provider === 'auth0' ? 'Auth0' : 'Cognito'}
+                      Continue With {providerName(provider)}
                     </button>
                   ))}
                 </div>
@@ -861,8 +871,7 @@ export function SandboxApp() {
             ) : (
               <>
                 <p className="live-identity">
-                  Signed in with{' '}
-                  {session.provider === 'auth0' ? 'Auth0' : 'Cognito'} · Account
+                  Signed in with {providerName(session.provider)} · Account
                   Holder <code>{session.accountHolderId}</code>
                 </p>
                 {['failed', 'passkey-required'].includes(
@@ -879,9 +888,8 @@ export function SandboxApp() {
                 )}
                 {parameters.get('action') === 'recoverable' &&
                   parameters.get('flow') &&
-                  runtime?.providers.includes(
-                    recoveryProvider as 'auth0' | 'cognito',
-                  ) && (
+                  recoveryProvider &&
+                  runtime?.providers.includes(recoveryProvider) && (
                     <section className="card">
                       <h2>Recover the Existing Authorization</h2>
                       <p>

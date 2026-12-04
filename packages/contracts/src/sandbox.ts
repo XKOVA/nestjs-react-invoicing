@@ -1,5 +1,12 @@
 import { z } from 'zod';
 
+/**
+ * Member identity provider slots. `auth0` and `cognito` are the tested providers; `oidc` is one slot for any
+ * other OpenID Connect provider that meets the same checks (see docs/providers/oidc.md). Not tested.
+ */
+export const memberProviderIdSchema = z.enum(['auth0', 'cognito', 'oidc']);
+export type MemberProviderId = z.infer<typeof memberProviderIdSchema>;
+
 export const liveId = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
 const money = z.string().regex(/^(0|[1-9]\d{0,18})(\.\d{1,18})?$/);
 /** Invoice line amounts are fixed line totals including the displayed quantity, never floating-point unit prices. */
@@ -117,7 +124,7 @@ export const liveSessionSchema = z.discriminatedUnion('signedIn', [
   z
     .object({
       signedIn: z.literal(true),
-      provider: z.enum(['auth0', 'cognito']),
+      provider: memberProviderIdSchema,
       accountHolderId: liveId,
       expiresAt: z.string(),
       csrf: z.string(),

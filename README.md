@@ -49,7 +49,7 @@ flowchart LR
 | Payment callback | `https://localhost:5444/api/member-actions/{provider}/callback`                                 |
 | Fresh sign-in    | The starter sends `prompt=login` and the maximum age XKOVA requires; the provider must honor it |
 
-`{provider}` is `auth0` or `cognito`. These are the only two provider slots in the code; another OIDC provider uses one of them.
+`{provider}` is `auth0`, `cognito` or `oidc`. Use `oidc` for any other OIDC provider; it is tested only with a simulated provider.
 
 ### What You Configure in the XKOVA Console
 

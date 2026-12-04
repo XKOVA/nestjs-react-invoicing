@@ -48,22 +48,22 @@ Sign-in, fresh authorization, wallet signing and confirmed payment are separate 
 
 ### Provider File
 
-`OIDC_CONFIG_FILE` is a JSON array with one or two entries. Each entry has these fields:
+`OIDC_CONFIG_FILE` is a JSON array with one to three entries, one per provider ID. Each entry has these fields:
 
-| Field                      | Value                                                              | Secret |
-| -------------------------- | ------------------------------------------------------------------ | ------ |
-| `id`                       | `auth0` or `cognito`; each ID once                                 | No     |
-| `issuer`                   | Exact HTTPS issuer from provider discovery                         | No     |
-| `jwksUri`                  | Exact HTTPS `jwks_uri` from provider discovery                     | No     |
-| `clientId`                 | Provider client ID, also the ID token audience                     | No     |
-| `clientSecret`             | Provider client secret                                             | Yes    |
-| `providerNamespace`        | Provider namespace from the XKOVA registration                     | No     |
-| `applicationId`            | XKOVA member authentication application UUID                       | No     |
-| `publishableKey`           | Publishable key from the XKOVA registration                        | No     |
-| `apiKey`                   | Sandbox API key, starting `xkv_test_`                              | Yes    |
-| `apiKeyId`                 | Public `api_key_id` from the XKOVA registration                    | No     |
-| `applicationConfigVersion` | Current configuration version of the XKOVA registration            | No     |
-| `actionConnection`         | Optional, `auth0` only: database connection used for fresh sign-in | No     |
+| Field                      | Value                                                                | Secret |
+| -------------------------- | -------------------------------------------------------------------- | ------ |
+| `id`                       | `auth0`, `cognito` or `oidc` (any other OIDC provider); each ID once | No     |
+| `issuer`                   | Exact HTTPS issuer from provider discovery                           | No     |
+| `jwksUri`                  | Exact HTTPS `jwks_uri` from provider discovery                       | No     |
+| `clientId`                 | Provider client ID, also the ID token audience                       | No     |
+| `clientSecret`             | Provider client secret                                               | Yes    |
+| `providerNamespace`        | Provider namespace from the XKOVA registration                       | No     |
+| `applicationId`            | XKOVA member authentication application UUID                         | No     |
+| `publishableKey`           | Publishable key from the XKOVA registration                          | No     |
+| `apiKey`                   | Sandbox API key, starting `xkv_test_`                                | Yes    |
+| `apiKeyId`                 | Public `api_key_id` from the XKOVA registration                      | No     |
+| `applicationConfigVersion` | Current configuration version of the XKOVA registration              | No     |
+| `actionConnection`         | Optional, `auth0` only: database connection used for fresh sign-in   | No     |
 
 Every value is fixed on the server, and the registration values must match XKOVA at startup. The application ID, publishable key and provider identifiers grant no authority on their own. Never put Management API tokens, AWS credentials, Console cookies, provider tokens or member sessions in this file. For another OIDC provider, see [other OIDC providers](providers/oidc.md).
 

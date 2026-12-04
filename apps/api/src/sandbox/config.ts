@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
+import { memberProviderIdSchema } from '@starter/contracts';
 import {
   parseAllowedApiOrigins,
   resolveApiOrigin,
@@ -11,7 +12,8 @@ const httpsUrl = z
   .refine((value) => new URL(value).protocol === 'https:');
 const providerSchema = z
   .object({
-    id: z.enum(['auth0', 'cognito']),
+    /** `auth0`, `cognito`, or `oidc` for any other OpenID Connect provider. */
+    id: memberProviderIdSchema,
     issuer: httpsUrl,
     providerNamespace: z.string().min(1).max(512),
     clientId: z.string().min(1),
@@ -32,7 +34,7 @@ const providerSchema = z
 const providersSchema = z
   .array(providerSchema)
   .min(1)
-  .max(2)
+  .max(3)
   .refine(
     (providers) =>
       new Set(providers.map((provider) => provider.id)).size ===

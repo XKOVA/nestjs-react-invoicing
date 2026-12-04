@@ -9,8 +9,8 @@ Status: The setup order below has not been timed end to end from a new account. 
 1. Sign in to the [XKOVA Console](https://console.xkova.com) with your own operator identity and select your sandbox workspace. Complete the security and recovery setup, including the staff passkey the Console asks you to register. Keep operator, staff and member identities separate.
 2. Under **Settings → Member Authentication**, create one OIDC application per provider. Enter the provider's issuer, client ID as audience and JWKS URI, RS256 as the only algorithm and authorization nonce binding.
 3. Add the allowed origin `https://localhost:5444` and register both callbacks for each provider with purpose `authorization_result`:
-   - `https://localhost:5444/api/auth/{auth0|cognito}/callback`
-   - `https://localhost:5444/api/member-actions/{auth0|cognito}/callback`
+   - `https://localhost:5444/api/auth/{auth0|cognito|oidc}/callback`
+   - `https://localhost:5444/api/member-actions/{auth0|cognito|oidc}/callback`
 
    Use exact URLs; wildcards are not supported.
 

@@ -66,13 +66,22 @@ async function begin(
 }
 
 describe('T02/T03/T04 actual sandbox BFF HTTP + PostgreSQL + signed synthetic OIDC (not hosted-provider evidence)', () => {
-  it.each(['auth0', 'cognito'] as const)(
+  it.each(['auth0', 'cognito', 'oidc'] as const)(
     'keeps the original existing-member binding on normal %s callbacks and completed retries',
     async (provider) => {
-      const u = oidcUpstream(databaseUrl);
+      // The generic `oidc` slot runs beside both tested slots, with its own registration and member.
+      const u = oidcUpstream(
+        databaseUrl,
+        provider === 'oidc' ? ['auth0', 'cognito', 'oidc'] : undefined,
+      );
       u.controls.enrollmentCreated = false;
       const server = await start(u),
         flow = await begin(server, u, provider);
+      if (provider === 'oidc')
+        expect(
+          (await request(server).get('/api/runtime').expect(200)).body
+            .providers,
+        ).toEqual(['auth0', 'cognito', 'oidc']);
       const first = await request(server)
         .get(flow.callback)
         .set('Cookie', flow.flow)

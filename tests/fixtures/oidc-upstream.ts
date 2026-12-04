@@ -6,6 +6,7 @@ import {
   sign,
 } from 'node:crypto';
 import { expect } from 'vitest';
+import type { MemberProviderId } from '@starter/contracts';
 import type { XKOVAMemberResources } from '@xkova/sdk/member-bff';
 type PaymentRequest = Awaited<
   ReturnType<XKOVAMemberResources['paymentRequests']['retrieve']>
@@ -19,7 +20,10 @@ type Payment = Awaited<
 import type { SandboxSettings } from '../../apps/api/src/sandbox/config.js';
 
 /** Versioned synthetic IdP/customer-API double. No network fallback or real provider identity is permitted. */
-export function oidcUpstream(databaseUrl: string) {
+export function oidcUpstream(
+  databaseUrl: string,
+  providerIds: MemberProviderId[] = ['auth0', 'cognito'],
+) {
   const workspaceId = randomUUID(),
     tenantId = randomUUID();
   const settings: SandboxSettings = {
@@ -32,8 +36,8 @@ export function oidcUpstream(databaseUrl: string) {
     workspaceId,
     tenantId,
     signingOrigin: 'https://signing.example.test',
-    providers: ['auth0', 'cognito'].map((id, index) => ({
-      id: id as 'auth0' | 'cognito',
+    providers: providerIds.map((id, index) => ({
+      id,
       issuer: `https://${id}.example.test/`,
       providerNamespace: `oidc:https://${id}.example.test/`,
       clientId: `fixture-${id}`,
@@ -54,7 +58,7 @@ export function oidcUpstream(databaseUrl: string) {
     use: 'sig',
   };
   const holders = new Map<string, string>(
-    ['auth0', 'cognito', 'auth0-payer', 'cognito-payer'].map((id) => [
+    [...providerIds, ...providerIds.map((id) => `${id}-payer`)].map((id) => [
       id,
       randomUUID(),
     ]),
@@ -62,7 +66,7 @@ export function oidcUpstream(databaseUrl: string) {
   const walletAddress = (holder: string) =>
     '0x' + String([...holders.values()].indexOf(holder) + 1).repeat(40);
   const walletIds = new Map(
-    ['auth0', 'cognito', 'auth0-payer', 'cognito-payer'].map((id) => [
+    [...providerIds, ...providerIds.map((id) => `${id}-payer`)].map((id) => [
       id,
       randomUUID(),
     ]),

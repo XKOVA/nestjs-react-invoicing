@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import type { MemberProviderId } from '@starter/contracts';
 import type { SandboxProvider, SandboxSettings } from './config.js';
 
 /** Financial fences have no automatic expiry. Archive requires a separate reviewed reconciliation procedure. */
@@ -13,7 +14,7 @@ export interface FinancialEnvironment {
 }
 /** Encrypted server-only authority/attempt scope. Credential rotation cannot silently move an old attempt to another principal. */
 export interface FinancialContext extends FinancialEnvironment {
-  providerId: 'auth0' | 'cognito';
+  providerId: MemberProviderId;
   issuer: string;
   audience: string;
   providerNamespace: string;
