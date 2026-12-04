@@ -1,0 +1,58 @@
+{
+  "name": "xkova-invoicing-starter",
+  "version": "0.1.0-preview.1",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22.12.0 <23",
+    "npm": ">=10 <11"
+  },
+  "packageManager": "npm@10.9.9",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "npm run build -w @starter/contracts && npm run build -w @starter/api && npm run notices && npm run build -w @starter/web",
+    "check": "npm run build && tsc -p tsconfig.tests.json --noEmit && npm run format:check && npm run hygiene && npm run licenses",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "hygiene": "node scripts/hygiene.mjs",
+    "cert": "node scripts/cert.mjs",
+    "start": "node apps/api/dist/main.js",
+    "preview": "npm run cert && npm run build && npm start",
+    "dev": "npm run cert && npm run build && concurrently -k 'tsc -p packages/contracts/tsconfig.json --watch --preserveWatchOutput' 'tsc -p apps/api/tsconfig.json --watch --preserveWatchOutput' 'vite build --watch --config apps/web/vite.config.ts' 'node --watch apps/api/dist/main.js'",
+    "test": "vitest run --config vitest.config.ts",
+    "test:db": "node scripts/test-db.mjs",
+    "test:e2e": "playwright test",
+    "test:live": "node scripts/live-gates.mjs",
+    "db:migrate": "node scripts/migrate.mjs",
+    "db:cleanup": "node scripts/cleanup.mjs",
+    "sbom": "npm sbom --sbom-format cyclonedx > sbom.cdx.json",
+    "test:standalone": "node scripts/standalone.mjs",
+    "notices": "node scripts/frontend-notices.mjs",
+    "licenses": "node scripts/licenses.mjs",
+    "start:sandbox": "node apps/api/dist/sandbox/main.js",
+    "test:e2e:sandbox": "playwright test --config playwright.sandbox.config.ts"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.0",
+    "@playwright/test": "1.64.1",
+    "@types/cookie-parser": "1.4.10",
+    "@types/express": "5.0.6",
+    "@types/node": "22.19.0",
+    "@types/pg": "8.23.1",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@types/supertest": "7.2.1",
+    "concurrently": "10.0.6",
+    "prettier": "3.9.10",
+    "supertest": "7.3.1",
+    "typescript": "5.9.3",
+    "vitest": "5.1.0"
+  },
+  "overrides": {
+    "ws": "8.23.0"
+  }
+}

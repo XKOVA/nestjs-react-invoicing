@@ -1,0 +1,9 @@
+node_modules
+dist
+package-lock.json
+.local
+test-results
+playwright-report
+coverage
+LICENSE
+sbom.cdx.json
