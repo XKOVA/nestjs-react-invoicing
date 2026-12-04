@@ -1,0 +1,15 @@
+services:
+  postgres:
+    image: postgres:17-alpine@sha256:18cfe3ef5e6815560c98237d6216d1e5119702fb0f3894c8785dd58b8bbe5d73
+    environment:
+      POSTGRES_DB: starter
+      POSTGRES_USER: starter
+      POSTGRES_PASSWORD: local-development-only
+    ports: ['127.0.0.1:55434:5432']
+    volumes: [starter-invoicing-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U starter -d starter']
+      interval: 2s
+      retries: 15
+volumes:
+  starter-invoicing-data:

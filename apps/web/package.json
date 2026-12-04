@@ -1,0 +1,22 @@
+{
+  "name": "@starter/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json && vite build"
+  },
+  "dependencies": {
+    "@starter/contracts": "0.1.0",
+    "@tourkit/react": "0.2.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "sonner": "2.0.8",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "6.2.1",
+    "vite": "8.3.5"
+  },
+  "license": "Apache-2.0"
+}

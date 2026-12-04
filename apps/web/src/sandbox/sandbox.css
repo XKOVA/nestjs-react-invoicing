@@ -1,0 +1,117 @@
+.sandbox-main {
+  max-width: 1200px;
+}
+.sandbox-main .live-grid {
+  display: grid;
+  grid-template-columns: minmax(260px, 1fr) minmax(0, 1.5fr);
+  gap: 24px;
+  align-items: start;
+}
+.sandbox-main label {
+  display: block;
+  margin: 14px 0;
+}
+.sandbox-main input,
+.sandbox-main select,
+.sandbox-main textarea {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+  padding: 10px;
+  border: 1px solid #71826d;
+  border-radius: 6px;
+  background: #fff;
+  color: #20342d;
+  font: inherit;
+}
+.sandbox-main input[type='checkbox'] {
+  display: inline;
+  width: auto;
+  margin-right: 10px;
+}
+.sandbox-main fieldset {
+  border: 1px solid #a9b5a3;
+  padding: 12px;
+  margin: 16px 0;
+  min-width: 0;
+}
+.sandbox-main .live-review {
+  overflow-wrap: anywhere;
+}
+.sandbox-main .live-record {
+  display: block;
+  width: 100%;
+  text-align: left;
+  margin: 8px 0;
+}
+.sandbox-main .live-status {
+  background: #e5f0d6;
+  padding: 12px;
+  border-radius: 6px;
+  color: #304623;
+}
+.sandbox-main .live-muted {
+  color: #52634e;
+}
+.sandbox-main .live-lines {
+  width: 100%;
+  border-collapse: collapse;
+}
+.sandbox-main .live-lines td,
+.sandbox-main .live-lines th {
+  padding: 8px;
+  text-align: left;
+  border-bottom: 1px solid #c8d3c0;
+}
+.sandbox-main .live-lines th {
+  background: #edf2e9;
+}
+.sandbox-main .live-identity {
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+@media (max-width: 850px) {
+  .sandbox-main .live-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media print {
+  .shell aside,
+  .preview-banner,
+  header,
+  .demo-tour-controls,
+  [data-notification-host],
+  button,
+  .sandbox-main {
+    display: none !important;
+  }
+  dialog[open] {
+    display: block !important;
+    position: static;
+    border: 0;
+    max-width: none;
+    width: 100%;
+    max-height: none;
+  }
+}
+
+.live-purpose > summary {
+  color: #e0f5cf;
+  border-radius: 5px;
+  padding: 8px 4px;
+}
+.live-purpose > summary:hover {
+  color: #fff;
+  background: #1a3b2e;
+}
+.live-purpose > summary:active {
+  color: #fff;
+  background: #24513f;
+}
+.live-purpose > summary:focus-visible {
+  outline: 3px solid #e0f5cf;
+}
+.live-purpose h2,
+.live-purpose h3 {
+  color: #eef8e6;
+}
