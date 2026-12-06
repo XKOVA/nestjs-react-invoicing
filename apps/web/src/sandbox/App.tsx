@@ -106,6 +106,10 @@ const fundingSchema = z
     ]),
     amount: z.string(),
     currency: z.string(),
+    transactionHash: z
+      .string()
+      .regex(/^0x[0-9a-f]{64}$/i)
+      .nullable(),
   })
   .strict();
 const fundingReviewSchema = z
@@ -1009,8 +1013,10 @@ export function SandboxApp() {
                       <p key={index}>
                         {balance.balance} Base Units (
                         {balance.decimals ?? 'unknown'} Decimals){' '}
-                        {balance.token_symbol ?? 'token'} ·{' '}
-                        <code>{balance.wallet_address}</code>
+                        {balance.token_symbol ?? 'token'}
+                        {balance.token_id !== null &&
+                          ` · ${balance.token_standard.toUpperCase()} #${balance.token_id}`}{' '}
+                        · <code>{balance.wallet_address}</code>
                       </p>
                     ))}
                     <p>
@@ -1072,6 +1078,13 @@ export function SandboxApp() {
                       Funding {fundingResult.state}: {fundingResult.amount}{' '}
                       {fundingResult.currency} · <code>{fundingResult.id}</code>
                       . Only settled state establishes funding completion.
+                      {fundingResult.transactionHash && (
+                        <>
+                          {' '}
+                          Funding Transaction{' '}
+                          <code>{fundingResult.transactionHash}</code>
+                        </>
+                      )}
                     </p>
                   )}
                   <div className="actions">

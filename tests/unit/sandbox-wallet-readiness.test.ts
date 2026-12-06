@@ -143,6 +143,11 @@ const monitoringRefusal = (retryAfter?: string) =>
     message: 'private upstream detail',
     status: 503,
     correlationId: 'corr-1',
+    details: {
+      subject: 'fixture-wallet',
+      monitoring_status: 'catching_up',
+      retry_after_seconds: 5,
+    },
     ...(retryAfter ? { retryAfter } : {}),
   });
 
@@ -158,7 +163,7 @@ describe('wallet_monitoring_not_ready refusal (synthetic; not live evidence)', (
     });
     expect(JSON.stringify(result.body)).not.toContain('private');
   });
-  it('defaults Retry-After when the upstream header is missing or malformed', () => {
+  it('uses the published detail when the upstream header is missing or malformed', () => {
     expect(runFilter(monitoringRefusal()).headers['Retry-After']).toBe('5');
     expect(
       runFilter(monitoringRefusal('soon; drop table')).headers['Retry-After'],

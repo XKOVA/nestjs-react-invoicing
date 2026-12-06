@@ -1,4 +1,4 @@
-import { XKOVAApiError } from '@xkova/sdk';
+export { isWalletMonitoringNotReady } from '@xkova/sdk';
 import type { XKOVAMemberResources } from '@xkova/sdk/member-bff';
 
 /** Preflight refusal when the selected wallet's entry for the reviewed chain is not ready yet. */
@@ -63,18 +63,4 @@ export function projectChainReadiness(
       ready: entry.ready === true,
       monitoringStatus: String(entry.monitoring_status),
     }));
-}
-
-/**
- * XKOVA refused an action because the wallet's monitoring on that chain fell behind
- * (`wallet_monitoring_not_ready`, HTTP 503 with `Retry-After`). This is a refusal before the action
- * ran, not an ambiguous outcome. The BFF never retries the mutation itself; it reports the wait and the
- * member explicitly retries the same retained operation once readiness shows the chain ready.
- */
-export function isWalletMonitoringNotReady(error: unknown): boolean {
-  return (
-    error instanceof XKOVAApiError &&
-    error.status === 503 &&
-    error.code === 'wallet_monitoring_not_ready'
-  );
 }

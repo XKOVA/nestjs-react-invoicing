@@ -28,6 +28,7 @@ interface State {
       state: string;
       amount: string;
       currency: string;
+      transactionHash: string | null;
     } | null;
   };
   invoice?: LiveInvoice;
@@ -291,6 +292,7 @@ async function fixture(
         state: 'pending_issuance',
         amount: input.amount,
         currency: 'USD',
+        transactionHash: null,
       };
       state.fundingReview.result = result;
       return json(result);
@@ -628,10 +630,14 @@ test('IN-L06 synthetic mobile errors preserve input and retry identity, stay vis
     state: 'settled',
     amount: '25.00',
     currency: 'USD',
+    transactionHash: `0x${'d'.repeat(64)}`,
   };
   await page
     .getByRole('button', { name: 'Refresh Existing State', exact: true })
     .click();
+  await expect(
+    page.getByText(`0x${'d'.repeat(64)}`, { exact: true }),
+  ).toBeVisible();
   await page
     .getByRole('button', { name: 'Start a New Funding Review', exact: true })
     .click();

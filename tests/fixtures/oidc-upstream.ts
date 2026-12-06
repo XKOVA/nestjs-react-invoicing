@@ -571,6 +571,7 @@ export function oidcUpstream(
           idempotency_key: key,
           correlation_id: randomUUID(),
           ramp_profile: 'sandbox',
+          transaction_hash: null,
           hosted_redirect_url: null,
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),

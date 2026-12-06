@@ -4,15 +4,17 @@
 
 | Component                   | Version                                                   |
 | --------------------------- | --------------------------------------------------------- |
-| Node / npm                  | 22.23.4 / 10.9.9                                          |
+| Node / npm                  | 26.14.0 / 11.21.3                                         |
 | TypeScript                  | 5.9.3, strict                                             |
 | NestJS / Swagger            | 12.6.3 / 12.1.3                                           |
 | React / Vite / React plugin | 19.3.1 / 8.4.1 / 6.3.1                                    |
-| Server SDK / openid-client  | `@xkova/sdk` 0.1.0-alpha.19 (exact pin) / 6.9.1           |
+| Server SDK / openid-client  | `@xkova/sdk` 0.1.0-alpha.23 (exact pin) / 6.9.1           |
 | Zod / pg / Vitest           | 4.6.7 / 8.23.1 / 5.1.2                                    |
 | Playwright / Chromium / axe | 1.65.2 / 159.0.8154.6 / 4.14.1                            |
 | PostgreSQL                  | 17.11, digest-pinned multi-architecture image             |
 | Platform                    | Local macOS arm64; Linux GitHub CI is configured, not run |
+
+TypeScript stays on 5.9.3 because [NestJS Swagger 12.1.3](https://github.com/nestjs/swagger/blob/12.1.3/package.json) declares a TypeScript peer range of `^5.5.0 || ^6.0.0`.
 
 The starter has no browser SDK dependency; it uses the XKOVA-hosted signing page. The SDK's Apache-2.0 license text matches this starter's license. The root `package.json` overrides `ws` to `8.23.0` (GHSA-37g9-w4hg-h9qr, reached through `viem`). Remove the override once an SDK release depends on a fixed `ws`.
 
