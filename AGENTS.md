@@ -4,7 +4,7 @@ Read [README](README.md), [architecture](docs/architecture.md), [SDK usage](docs
 
 ## Commands
 
-Use Node 22.23.4 and npm 10.9.9.
+Use Node 26.14.0 and npm 11.21.3.
 
 | Command                                         | Purpose                                                                               |
 | ----------------------------------------------- | ------------------------------------------------------------------------------------- |

@@ -69,7 +69,7 @@ The server checks these registrations at startup and stops if any value differs 
 
 The synthetic preview runs the whole journey with fixture data. It needs no provider, XKOVA account or keys.
 
-Use Node 22.23.4, npm 10.9.9 and OpenSSL with `-addext` support.
+Use Node 26.14.0, npm 11.21.3 and OpenSSL with `-addext` support.
 
 ```sh
 npm ci --ignore-scripts

@@ -5,10 +5,10 @@
   "type": "module",
   "license": "Apache-2.0",
   "engines": {
-    "node": ">=22.12.0 <23",
-    "npm": ">=10 <11"
+    "node": ">=26.14.0 <27",
+    "npm": ">=11 <12"
   },
-  "packageManager": "npm@10.9.9",
+  "packageManager": "npm@11.21.3",
   "workspaces": [
     "apps/*",
     "packages/*"
@@ -41,7 +41,7 @@
     "@playwright/test": "1.65.2",
     "@types/cookie-parser": "1.4.10",
     "@types/express": "5.0.6",
-    "@types/node": "22.20.7",
+    "@types/node": "26.6.11",
     "@types/pg": "8.23.1",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",

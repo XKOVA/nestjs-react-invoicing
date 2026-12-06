@@ -7,10 +7,13 @@ import {
 import type { Request, Response } from 'express';
 import pg from 'pg';
 import { ZodError } from 'zod';
-import { XKOVAApiError } from '@xkova/sdk';
+import {
+  XKOVAApiError,
+  hasErrorCode,
+  isWalletMonitoringNotReady,
+} from '@xkova/sdk';
 import { isXKOVAMemberSessionTerminalError } from '@xkova/sdk/member-bff';
 import { LocalLockTimeoutError } from '../persistence/local-lock.js';
-import { isWalletMonitoringNotReady } from './wallet-readiness.js';
 
 /** PostgreSQL classes that mean local capacity or a bounded local wait, not a failed upstream operation. */
 const LOCAL_DATABASE_CODES = new Set([
@@ -106,8 +109,6 @@ export function isUpstreamSessionFailure(error: unknown) {
 
 export const WALLET_MONITORING_NOT_READY_MESSAGE =
   'Your wallet on this chain is still catching up, so nothing was submitted. Wait until wallet readiness shows this chain ready, then retry the same action.';
-/** Used when XKOVA omits a usable Retry-After; matches the platform's documented short wait. */
-const WALLET_MONITORING_DEFAULT_RETRY_AFTER = '5';
 
 /**
  * Inside a mutation's catch block: rethrows refusals that are definite rather than ambiguous, so the
@@ -142,19 +143,7 @@ export function isClientAborted(request: Request) {
 
 /** Platform pass-through availability failure; its Retry-After is forwarded only when well formed. */
 export function isUpstreamUnavailable(error: unknown) {
-  return (
-    error instanceof XKOVAApiError &&
-    error.status === 503 &&
-    error.code === 'service_unavailable'
-  );
-}
-export function validRetryAfter(value: string | undefined) {
-  return value &&
-    (/^\d{1,10}$/.test(value) ||
-      (Number.isFinite(Date.parse(value)) &&
-        new Date(value).toUTCString() === value))
-    ? value
-    : undefined;
+  return hasErrorCode(error, 'service_unavailable') && error.status === 503;
 }
 
 /**
@@ -253,18 +242,12 @@ export class SandboxErrors implements ExceptionFilter {
       }
     }
     if (local) response.setHeader('Retry-After', '2');
-    const retryAfter =
-      unavailable && error instanceof XKOVAApiError
-        ? validRetryAfter(error.retryAfter)
-        : undefined;
-    if (retryAfter) response.setHeader('Retry-After', retryAfter);
-    if (monitoring)
-      response.setHeader(
-        'Retry-After',
-        (error instanceof XKOVAApiError
-          ? validRetryAfter(error.retryAfter)
-          : undefined) ?? WALLET_MONITORING_DEFAULT_RETRY_AFTER,
-      );
+    if (
+      (unavailable || monitoring) &&
+      error instanceof XKOVAApiError &&
+      error.retryAfterSeconds !== undefined
+    )
+      response.setHeader('Retry-After', String(error.retryAfterSeconds));
     response.status(status).json({
       code: local
         ? 'LOCAL_STATE_BUSY'

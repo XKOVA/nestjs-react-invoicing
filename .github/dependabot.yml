@@ -6,7 +6,7 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     ignore:
-      # Node.js types follow the supported runtime (Node.js 22).
+      # Node.js types follow the supported runtime (Node.js 26).
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']
       # A TypeScript major upgrade is a separate compatibility change.

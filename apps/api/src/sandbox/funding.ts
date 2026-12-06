@@ -383,6 +383,8 @@ export class SandboxFunding {
       state: result.state,
       amount: result.amount,
       currency: result.currency,
+      transactionHash:
+        result.state === 'settled' ? (result.transaction_hash ?? null) : null,
     };
   }
 }

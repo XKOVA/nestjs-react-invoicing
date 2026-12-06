@@ -36,17 +36,41 @@ test('T04/T13 guided draft editing preserves input and cancellation requires an 
   await page.getByLabel('Invoice reference').fill('INV-UX-OTHER');
   await page.getByRole('button', { name: 'Save Draft', exact: true }).click();
   await page.getByRole('button', { name: /INV-UX-EDIT/ }).click();
-  await page.getByRole('button', { name: 'Edit Draft', exact: true }).click();
+  await expect(page.locator('#invoice-detail h2')).toBeFocused();
+  const description = page.getByLabel('Description', { exact: true });
+  await page
+    .getByRole('button', { name: 'Edit Draft', exact: true })
+    .evaluate((button) => {
+      if (!(button instanceof HTMLButtonElement))
+        throw new Error('Expected the draft edit button');
+      button.click();
+      document.getElementById('description')?.focus();
+    });
+  // A deferred focus from Edit Draft must not interrupt input in the same frame.
+  await page.evaluate(
+    () => new Promise<void>((done) => requestAnimationFrame(() => done())),
+  );
   await expect(page.getByLabel('Invoice reference')).toHaveValue('INV-UX-EDIT');
   await expect(page.getByLabel('Invoice reference')).toHaveAttribute(
     'readonly',
     '',
   );
-  await page.getByLabel('Description', { exact: true }).fill('Edited workshop');
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.insertText('Edited workshop');
+  const edit = page.waitForRequest((req) =>
+    /\/api\/business\/invoices\/[^/]+\/edit$/.test(req.url()),
+  );
   await page.getByRole('button', { name: 'Save Changes' }).click();
+  expect((await edit).postDataJSON()).toMatchObject({
+    description: 'Edited workshop',
+  });
+  await expect(description).toHaveValue('Edited workshop');
   await expect(
     page.getByRole('heading', { name: 'INV-UX-EDIT · Edited workshop' }),
   ).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: /INV-UX-EDIT.*Revision 2/ }),
+  ).toHaveAttribute('aria-pressed', 'true');
   await page
     .getByRole('button', { name: 'Cancel Invoice', exact: true })
     .click();

@@ -48,6 +48,7 @@ export function App() {
     [receiptBusy, setReceiptBusy] = useState(false);
   const { notify, error: notifyError, dismiss } = useNotifications();
   const receiptGeneration = useRef(0);
+  const descriptionField = useRef<HTMLInputElement>(null);
   useResultNotifications(
     (w.snapshot?.invoices ?? [])
       .filter((item) => item.paymentId)
@@ -221,6 +222,7 @@ export function App() {
                   <label htmlFor="description">Description</label>
                   <input
                     id="description"
+                    ref={descriptionField}
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                     required
@@ -360,7 +362,7 @@ export function App() {
                         setDescription(invoice.description);
                         setPayer(invoice.payer);
                         setTotal(invoice.lines[0]?.total ?? invoice.total);
-                        focusSection('invoice-form');
+                        descriptionField.current?.focus();
                       }}
                     >
                       Edit Draft

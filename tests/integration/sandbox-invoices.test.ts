@@ -461,9 +461,14 @@ describe('IN-L01/IN-L02 confidential invoice HTTP + PostgreSQL + signed local pr
       expect(pending.body.message).toBe(
         'Your wallet balance is not ready yet. Wait before refreshing.',
       );
-      expect(pending.headers['retry-after']).toBe(
-        retryAfter === '3' || retryAfter === httpDate ? retryAfter : undefined,
-      );
+      const delay = pending.headers['retry-after'];
+      if (retryAfter === httpDate) {
+        const seconds = Math.ceil((Date.parse(httpDate) - Date.now()) / 1000);
+        expect(Number(delay)).toBeGreaterThanOrEqual(seconds);
+        expect(Number(delay)).toBeLessThanOrEqual(seconds + 2);
+      } else {
+        expect(delay).toBe(retryAfter === '3' ? '3' : undefined);
+      }
       expect(JSON.stringify(pending.body)).not.toMatch(
         /Synthetic upstream|fixture-private|correlation_id/,
       );
@@ -640,6 +645,7 @@ describe('IN-L01/IN-L02 confidential invoice HTTP + PostgreSQL + signed local pr
       input,
     ).expect(201);
     expect(pending.body.state).toBe('pending_issuance');
+    expect(pending.body.transactionHash).toBeNull();
     expect(upstream.observed.fundingKeys).toHaveLength(1);
     await post(server, upstream, payer, '/live/funding', {
       ...input,
@@ -647,6 +653,7 @@ describe('IN-L01/IN-L02 confidential invoice HTTP + PostgreSQL + signed local pr
     }).expect(409);
     const resource = upstream.funding.get(pending.body.id)!;
     resource.state = 'settled';
+    resource.transaction_hash = `0x${'d'.repeat(64)}`;
     const confirmed = await post(
       server,
       upstream,
@@ -655,6 +662,7 @@ describe('IN-L01/IN-L02 confidential invoice HTTP + PostgreSQL + signed local pr
       input,
     ).expect(201);
     expect(confirmed.body.state).toBe('settled');
+    expect(confirmed.body.transactionHash).toBe(resource.transaction_hash);
     upstream.controls.wrongFundingHolder = true;
     await post(server, upstream, payer, '/live/funding', input).expect(403);
   });

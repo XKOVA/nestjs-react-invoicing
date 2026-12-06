@@ -241,7 +241,19 @@ describe('terminal member-session classification (synthetic; not live evidence)'
       rethrowDefiniteRefusal(apiError(401, 'member_auth_session_revoked')),
     ).toThrow();
     expect(() =>
-      rethrowDefiniteRefusal(apiError(503, 'wallet_monitoring_not_ready')),
+      rethrowDefiniteRefusal(
+        new XKOVAApiError({
+          status: 503,
+          code: 'wallet_monitoring_not_ready',
+          message: 'Fixture wallet',
+          correlationId: 'corr-1',
+          details: {
+            subject: 'fixture-wallet',
+            monitoring_status: 'catching_up',
+            retry_after_seconds: 5,
+          },
+        }),
+      ),
     ).toThrow();
     expect(() =>
       rethrowDefiniteRefusal(apiError(503, 'service_unavailable')),

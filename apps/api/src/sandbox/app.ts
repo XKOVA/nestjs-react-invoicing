@@ -26,7 +26,7 @@ import {
 import helmet from 'helmet';
 import pg from 'pg';
 import { z } from 'zod';
-import { XKOVAApiError } from '@xkova/sdk';
+import { hasErrorCode } from '@xkova/sdk';
 import {
   assertXKOVAMemberRequestOrigin,
   readXKOVAMemberCallbackFlow,
@@ -260,22 +260,13 @@ export async function createSandboxApp(
       try {
         return response.json(await resolved.resources.self.balance());
       } catch (error) {
-        if (
-          !(error instanceof XKOVAApiError) ||
-          error.status !== 503 ||
-          error.code !== 'service_unavailable'
-        )
+        if (!hasErrorCode(error, 'service_unavailable') || error.status !== 503)
           throw error;
-        const retryAfter = error.retryAfter;
-        if (
-          retryAfter &&
-          (/^\d{1,10}$/.test(retryAfter) ||
-            (Number.isFinite(Date.parse(retryAfter)) &&
-              new Date(retryAfter).toUTCString() === retryAfter))
-        )
-          response.setHeader('Retry-After', retryAfter);
+        const retryAfter = error.retryAfterSeconds;
+        if (retryAfter !== undefined)
+          response.setHeader('Retry-After', String(retryAfter));
         return response.status(503).json({
-          code: 'service_unavailable',
+          code: error.code,
           message:
             'Your wallet balance is not ready yet. Wait before refreshing.',
           requestId: response.getHeader('X-Request-Id'),

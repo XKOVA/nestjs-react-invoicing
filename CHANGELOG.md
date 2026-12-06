@@ -1,12 +1,21 @@
 # Changelog
 
-## 0.1.0-preview.1: Unreleased
+## 0.1.0-preview.1 (December 6, 2026)
 
+### Release Highlights
+
+- Pin the server SDK to `0.1.0-alpha.23`.
+- Keep keyboard focus in the draft editor after saving changes. Show token identity and check wallet readiness for the selected chain.
+- Verify Cognito sign-in, invoice issuance and pending payment-request readback in the public sandbox.
+
+### Earlier Preview Changes
+
+- Use Node.js 26.14.0 with its bundled npm 11.21.3 and Node.js 26 type definitions.
 - Add a Bring Your Own Sign-On section to the README and a guide for other OIDC providers. Remove the provider sign-out URL from the Auth0 and Cognito guides, since the starter does not call provider logout, and document the optional webhook route and its variables. Rewrite the public docs in plain language.
 - Add an `oidc` provider ID for any other OpenID Connect provider, alongside `auth0` and `cognito`. The provider file now holds one to three records. The `oidc` ID is tested only with a simulated provider.
 - Accept another XKOVA installation only through explicit server configuration: optional `XKOVA_ALLOWED_API_ORIGINS` (exact `https://` origins added to the built-in `https://sandbox-api.xkova.com`) and optional `XKOVA_SIGNING_ORIGIN` (default `https://sign.xkova.com`), both validated strictly at startup.
 - Override `ws` to `8.23.0` (GHSA-37g9-w4hg-h9qr, reached through `viem`); `npm audit` reports 0 vulnerabilities. `viem` is unchanged.
-- Update dependencies to the latest release in their current major version, including NestJS 12.6.3, Vite 8.4.1, Playwright 1.65.2, openid-client 6.9.1 and jose 6.2.19. TypeScript stays on 5.9.3 and Node.js types on 22.x.
+- Update dependencies to the latest release in their current major version, including NestJS 12.6.3, Vite 8.4.1, Playwright 1.65.2, openid-client 6.9.1 and jose 6.2.19. TypeScript stays on 5.9.3.
 - Update the CI actions to `actions/checkout` 7.0.1 and `actions/setup-node` 7.1.0, pinned by commit.
 - Update the exact public server SDK pin to `0.1.0-alpha.19`. Check the selected chain's own wallet-readiness entry, not the aggregate status, before funding, issuance, approval and signing, show per-chain readiness and re-read while an action chain is not ready. Answer `wallet_monitoring_not_ready` with 503 `WALLET_MONITORING_NOT_READY` and `Retry-After`, never retrying a mutation. Classify session ends with `isXKOVAMemberSessionTerminalError`, keep the SDK's persisted refresh ceiling consistent, and show payment failure detail. Replace em dashes in UI strings and documentation headings. Opt-in embedded/in-page presentations, step plans, `net_amount` and recipient notification are not adopted.
 
