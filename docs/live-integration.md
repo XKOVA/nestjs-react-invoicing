@@ -132,7 +132,27 @@ A receipt requires a fresh `confirmed` read of the exact payment and both member
 
 Invoice and funding attempts and active funding reviews are kept indefinitely as records that block duplicate work. They grant no authority. Cleanup never deletes them. Before any read or retry, a record must match the current member and the stored API origin, tenant, workspace, provider issuer, audience, namespace, application and configuration version, API key ID and credential fingerprint. The requester is fixed when the draft is created and the payer before the first decision. Changing configuration or credentials never replays or adopts an old attempt. Moving records to new ownership is separate operator work and never uses email matching.
 
-The active funding review belongs to one member and is restored after a reload or a new sign-in. While it is pending or unresolved, a new funding reference is blocked. Only a settled or failed result allows a new review. Invalid input stays editable and sends nothing.
+### Existing Invoices and Funding After Replacing a Key or Connection
+
+XKOVA API keys expire, and a member authentication connection cannot be moved to a new key. Replacing an expiring key therefore means a new connection and a new key. Invoices and funding reviews already saved stay bound to the connection and key that created them; the starter never re-points them, deletes them or reads them with the new key.
+
+After the replacement, the invoice list still loads:
+
+- Invoices saved under the earlier connection, for the same API origin, application address, tenant, workspace and account holder, are listed with `connection: "retired"` and marked **Earlier Connection**. They show their last saved state. Edit, issue, approve, decline, cancel, payment recovery, signing and payment cancellation are refused with HTTP 409 and an explanation, before any XKOVA call. A confirmed receipt can still be viewed. Their XKOVA request and payment are unchanged; create a new invoice under the current connection if payment is still needed.
+- Invoices created under the current connection have `connection: "current"` and work normally.
+- Saved records from another environment (a different API origin, application address, tenant or workspace), or with no stored binding to compare, are not shown. The list reports how many were withheld in `withheld`, and opening one directly still returns HTTP 409. Only those records are refused; the rest of the list is unaffected.
+
+Retired invoices are not reconciled to the new connection automatically. Their retained idempotency keys belong to the earlier key's principal, so replaying a saved operation with the new key could start a second operation instead of recovering the first, and the starter has no XKOVA lookup that proves the new connection succeeds the old one. A payer who has not yet acted on an invoice has no saved binding of their own and continues under the current connection.
+
+After the replacement, the funding view (`GET /api/live/funding`) also still loads:
+
+- `review` is the current connection's active funding review, or `null`. It works normally.
+- `retired` lists active reviews saved under earlier connections in the same environment, from saved state: reference, asset, amount, whether it was sent, and the last result the starter read (`null` if none was saved). They are never read with the new key. Retrying a retired reference returns HTTP 409 with an explanation, before any XKOVA call. Their XKOVA funding requests are unchanged.
+- `withheld` counts saved reviews from another environment, or whose checkpoint does not match its review, and are not shown. Retrying one of those references still returns HTTP 409.
+
+Each connection keeps its own active review. A pending or unresolved review under an earlier connection does not block a new review under the current one, because that earlier operation can no longer be reconciled with the current key. Start a new review with a new reference if funds are still needed, after checking the earlier one's last saved state.
+
+The active funding review belongs to one member and one connection, and is restored after a reload or a new sign-in. While it is pending or unresolved, a new funding reference is blocked. Only a settled or failed result allows a new review. Invalid input stays editable and sends nothing.
 
 Session, callback and flow records expire with their SDK and session limits. `npm run db:cleanup` removes expired helper records, request-limit windows and processed inbox entries older than seven days; pending inbox deliveries are kept. Keeping financial records does not keep a session or authorization alive. The starter has no tool to delete or archive financial records. Resetting the database or deleting records is not a recovery method.
 

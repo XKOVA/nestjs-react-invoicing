@@ -18,6 +18,7 @@ import {
 import { rethrowDefiniteRefusal } from './errors.js';
 import type { SandboxSettings } from './config.js';
 import {
+  bindingStanding,
   financialContext,
   sameFinancialBinding,
   FINANCIAL_RETENTION_UNTIL,
@@ -26,6 +27,31 @@ import {
 } from './financial-context.js';
 import { UPSTREAM_TIMEOUT_MS, type SandboxMemberAuth } from './member-auth.js';
 
+export const RETIRED_FUNDING_MESSAGE =
+  'This funding review was saved under an earlier member connection or API key. It is shown from saved state and cannot be resumed or retried here, because its retained operation belongs to that earlier connection. Its XKOVA funding request is unchanged. Start a new funding review with a new reference under the current connection if funds are still needed.';
+const FOREIGN_FUNDING_MESSAGE =
+  'Funding belongs to another environment, registration or credential principal; preserve and reconcile the original attempt';
+
+type FundingResult = {
+  id: string;
+  state: string;
+  amount: string;
+  currency: string;
+  transactionHash: string | null;
+};
+type FundingReview = {
+  reference: string;
+  tokenId: string;
+  amount: string;
+  attempted: boolean;
+  result: FundingResult | null;
+};
+/**
+ * The slots that hold one member's active-review pointers, one per member connection. The member-wide
+ * slot (`memberKey`) keeps the pointer written before connection slots existed; it is never overwritten
+ * by another connection, so a key or connection replacement leaves the earlier review in place.
+ */
+type FundingSlots = { memberId: string; slots: string[]; expiresAt: number };
 type FundingPointer = {
   memberId: string;
   reference: string;
@@ -48,12 +74,15 @@ type Funding = {
   poolId: string;
   attempted: boolean;
   resourceId?: string;
+  /** Last authoritative projection, shown read-only if this record's connection is later retired. */
+  lastResult?: FundingResult;
   expiresAt: number;
 };
 /** Bounded test-dollar funding through public self banking context and an owned canonical wallet only. */
 export class SandboxFunding {
   private readonly store: HelperStore<Funding>;
   private readonly active: HelperStore<FundingPointer>;
+  private readonly slots: HelperStore<FundingSlots>;
   constructor(
     private readonly settings: SandboxSettings,
     pool: Pool,
@@ -72,6 +101,15 @@ export class SandboxFunding {
     this.store = new HelperStore(
       pool,
       'invoicing:sandbox-funding',
+      new RecordCipher(
+        'current',
+        new Map([['current', settings.encryptionKey]]),
+      ),
+      { retainIndefinitely: true },
+    );
+    this.slots = new HelperStore(
+      pool,
+      'invoicing:sandbox-funding-slots',
       new RecordCipher(
         'current',
         new Map([['current', settings.encryptionKey]]),
@@ -103,8 +141,10 @@ export class SandboxFunding {
       .digest('hex');
     const memberKey = this.memberKey(memberId);
     return this.active.runExclusive(memberKey, async () => {
-      const pointer = await this.active.get(memberKey);
       const binding = financialContext(this.settings, context.binding.settings);
+      // This connection's own slot; another connection's review never blocks or is overwritten here.
+      const slot = await this.slotFor(memberId, binding);
+      const pointer = await this.active.get(slot);
       if (pointer && !sameFinancialBinding(pointer.context, binding))
         throw new ConflictException(
           'The saved funding review belongs to another environment, registration or credential principal',
@@ -130,16 +170,14 @@ export class SandboxFunding {
       }
       return this.store.runExclusive(id, async () => {
         let record = await this.store.get(id);
-        if (
-          record &&
-          !sameFinancialBinding(
-            record.context,
-            financialContext(this.settings, context.binding.settings),
-          )
-        )
-          throw new ConflictException(
-            'Funding belongs to another environment, registration or credential principal; preserve and reconcile the original attempt',
-          );
+        // Scoped to this saved reference: a retired or foreign record is refused before any XKOVA call.
+        if (record) {
+          const standing = bindingStanding(record.context, binding);
+          if (standing === 'retired')
+            throw new ConflictException(RETIRED_FUNDING_MESSAGE);
+          if (standing === 'foreign')
+            throw new ConflictException(FOREIGN_FUNDING_MESSAGE);
+        }
         if (
           record &&
           (record.amount !== input.amount ||
@@ -219,12 +257,19 @@ export class SandboxFunding {
           context: binding,
           expiresAt: FINANCIAL_RETENTION_UNTIL,
         };
-        if (pointer) await this.active.replace(memberKey, active);
-        else await this.active.put(memberKey, active);
+        if (pointer) await this.active.replace(slot, active);
+        else {
+          await this.active.put(slot, active);
+          await this.remember(memberId, slot);
+        }
         if (record.resourceId)
-          return this.project(
-            await context.resources.ramps.getFunding(record.resourceId),
+          return this.saveResult(
+            id,
             record,
+            this.project(
+              await context.resources.ramps.getFunding(record.resourceId),
+              record,
+            ),
           );
         if (record.attempted) {
           let cursor: string | undefined,
@@ -239,7 +284,7 @@ export class SandboxFunding {
             );
             if (existing) {
               const safe = this.project(existing, record);
-              record = { ...record, resourceId: existing.id };
+              record = { ...record, resourceId: existing.id, lastResult: safe };
               await this.store.replace(id, record);
               return safe;
             }
@@ -305,7 +350,11 @@ export class SandboxFunding {
             { idempotencyKey: record.key },
           );
           const safe = this.project(result, record);
-          await this.store.replace(id, { ...record, resourceId: result.id });
+          await this.store.replace(id, {
+            ...record,
+            resourceId: result.id,
+            lastResult: safe,
+          });
           return safe;
         } catch (error) {
           // A definite refusal keeps the same retained key for an explicit retry; nothing is retried here.
@@ -318,46 +367,122 @@ export class SandboxFunding {
     });
   }
   /** Restores the retained current review after reload without retrying a financial mutation. */
-  async current(request: Request) {
+  /**
+   * A binding mismatch is scoped to its own review: earlier-connection reviews are returned read-only from
+   * saved state in `retired` with no XKOVA call, and reviews from another environment, or whose checkpoint
+   * does not match its pointer, are withheld and counted. Neither blocks the current connection's review.
+   */
+  async current(request: Request): Promise<{
+    review: FundingReview | null;
+    retired: FundingReview[];
+    withheld: number;
+  }> {
     const context = await this.auth.require(request),
       memberId = context.session.accountHolderId;
+    const binding = financialContext(this.settings, context.binding.settings);
     return this.active.runExclusive(this.memberKey(memberId), async () => {
-      const pointer = await this.active.get(this.memberKey(memberId));
-      if (!pointer) return { review: null };
-      if (
-        pointer.memberId !== memberId ||
-        !sameFinancialBinding(
-          pointer.context,
-          financialContext(this.settings, context.binding.settings),
-        )
-      )
-        throw new ConflictException(
-          'Restore the original reviewed configuration to reconcile saved funding',
-        );
-      const record = await this.store.get(pointer.recordId);
-      if (!record || !sameFinancialBinding(record.context, pointer.context))
-        throw new ConflictException(
-          'The retained funding fence needs exact checkpoint reconciliation',
-        );
-      const result = record.resourceId
-        ? this.project(
-            await context.resources.ramps.getFunding(record.resourceId),
-            record,
-          )
-        : null;
-      return {
-        review: {
+      let review: FundingReview | null = null,
+        withheld = 0;
+      const retired: FundingReview[] = [];
+      for (const slot of await this.memberSlots(memberId)) {
+        const pointer = await this.active.get(slot);
+        if (!pointer) continue;
+        const record =
+          pointer.memberId === memberId
+            ? await this.store.get(pointer.recordId)
+            : null;
+        const standing =
+          record &&
+          record.memberId === memberId &&
+          sameFinancialBinding(record.context, pointer.context)
+            ? bindingStanding(pointer.context, binding)
+            : 'foreign';
+        if (standing === 'foreign' || !record) {
+          withheld++;
+          continue;
+        }
+        const saved = (result: FundingResult | null): FundingReview => ({
           reference: pointer.reference,
           tokenId: record.tokenId,
           amount: record.amount,
           attempted: record.attempted,
           result,
-        },
-      };
+        });
+        if (standing === 'retired') {
+          retired.push(saved(record.lastResult ?? null));
+          continue;
+        }
+        review = saved(
+          record.resourceId
+            ? await this.store.runExclusive(pointer.recordId, async () =>
+                this.saveResult(
+                  pointer.recordId,
+                  record,
+                  this.project(
+                    await context.resources.ramps.getFunding(
+                      record.resourceId!,
+                    ),
+                    record,
+                  ),
+                ),
+              )
+            : null,
+        );
+      }
+      return { review, retired, withheld };
     });
   }
   private memberKey(memberId: string) {
     return createHash('sha256').update(memberId).digest('hex');
+  }
+  /**
+   * The pointer slot for one member connection. The member-wide slot is used only while it already holds
+   * this exact connection's pointer, so records written before connection slots existed keep their fence.
+   */
+  private async slotFor(memberId: string, binding: FinancialContext) {
+    const legacy = this.memberKey(memberId);
+    const existing = await this.active.get(legacy);
+    if (existing && sameFinancialBinding(existing.context, binding))
+      return legacy;
+    return createHash('sha256')
+      .update(
+        JSON.stringify([
+          memberId,
+          createHash('sha256').update(JSON.stringify(binding)).digest('hex'),
+        ]),
+      )
+      .digest('hex');
+  }
+  /** Every slot that has held a pointer for this member, member-wide slot first. */
+  private async memberSlots(memberId: string) {
+    const index = await this.slots.get(this.memberKey(memberId));
+    return [
+      this.memberKey(memberId),
+      ...(index?.memberId === memberId ? index.slots : []),
+    ];
+  }
+  /** Records a new connection slot so a later replacement can still list it. Adds only; never removes. */
+  private async remember(memberId: string, slot: string) {
+    if (slot === this.memberKey(memberId)) return;
+    const key = this.memberKey(memberId);
+    const index = await this.slots.get(key);
+    if (!index)
+      return this.slots.put(key, {
+        memberId,
+        slots: [slot],
+        expiresAt: FINANCIAL_RETENTION_UNTIL,
+      });
+    if (!index.slots.includes(slot))
+      await this.slots.replace(key, {
+        ...index,
+        slots: [...index.slots, slot],
+      });
+  }
+  /** Saves the latest authoritative projection on its own record; unchanged results write nothing. */
+  private async saveResult(id: string, record: Funding, result: FundingResult) {
+    if (JSON.stringify(record.lastResult) !== JSON.stringify(result))
+      await this.store.replace(id, { ...record, lastResult: result });
+    return result;
   }
   private project(
     result: Awaited<

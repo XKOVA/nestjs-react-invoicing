@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.0-preview.2 (December 14, 2026)
+
+### Release Highlights
+
+- Pin the server SDK to `0.1.0-alpha.24`. Alpha.24 adds an optional verified sign-in email to member enrollment. The starter does not send it, so enrollment is unchanged.
+- Keep the invoice list after an expiring API key and its member connection are replaced. Invoices saved under the earlier connection are listed read-only as `retired` (**Earlier Connection**) and every action on them is refused with an explanation. Records from another environment are withheld and counted in the new `withheld` list field instead of refusing the whole list. Invoice responses gain a required `connection` field.
+- Keep the funding view after the same replacement. `GET /api/live/funding` adds `retired` (earlier-connection reviews from saved state, read-only, retries refused before any XKOVA call) and `withheld` (another environment or an unmatched checkpoint) instead of refusing the whole view. Each connection keeps its own active review, and the last result read is saved on its record.
+
 ## 0.1.0-preview.1 (December 6, 2026)
 
 ### Release Highlights

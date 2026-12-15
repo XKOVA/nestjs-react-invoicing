@@ -9,6 +9,7 @@ import { z } from 'zod';
 import {
   liveAssetSchema,
   liveInvoiceSchema,
+  liveInvoiceListSchema,
   canContinueLivePayment,
   isLiveChainReady,
   liveReadinessSchema,
@@ -112,18 +113,21 @@ const fundingSchema = z
       .nullable(),
   })
   .strict();
+const savedFundingSchema = z
+  .object({
+    reference: z.uuid(),
+    tokenId: z.uuid(),
+    amount: z.string(),
+    attempted: z.boolean(),
+    result: fundingSchema.nullable(),
+  })
+  .strict();
+/** `retired`: saved under an earlier connection, read-only. `withheld`: another environment, not shown. */
 const fundingReviewSchema = z
   .object({
-    review: z
-      .object({
-        reference: z.uuid(),
-        tokenId: z.uuid(),
-        amount: z.string(),
-        attempted: z.boolean(),
-        result: fundingSchema.nullable(),
-      })
-      .strict()
-      .nullable(),
+    review: savedFundingSchema.nullable(),
+    retired: z.array(savedFundingSchema),
+    withheld: z.number().int().nonnegative(),
   })
   .strict();
 const launchSchema = z
@@ -153,6 +157,11 @@ export function SandboxApp() {
     [session, setSession] = useState<Session>({ signedIn: false });
   const [assets, setAssets] = useState<LiveAsset[]>([]),
     [invoices, setInvoices] = useState<LiveInvoice[]>([]),
+    [withheld, setWithheld] = useState(0),
+    [retiredFunding, setRetiredFunding] = useState<
+      z.infer<typeof savedFundingSchema>[]
+    >([]),
+    [withheldFunding, setWithheldFunding] = useState(0),
     [selected, setSelected] = useState<string>();
   const [readiness, setReadiness] = useState<Readiness>(),
     [consents, setConsents] = useState<ConsentState>(),
@@ -211,6 +220,8 @@ export function SandboxApp() {
   }, [signingDeadline]);
   const requester =
     session.signedIn && current?.requesterId === session.accountHolderId;
+  // Saved under an earlier member connection or key: shown read-only, every action is withheld.
+  const retired = current?.connection === 'retired';
   // Each action runs on one chain; gate on that chain's readiness entry, never the aggregate status.
   const memberReady =
     (current
@@ -227,6 +238,9 @@ export function SandboxApp() {
     identity.current = nextIdentity;
     notifications.clear();
     setInvoices([]);
+    setWithheld(0);
+    setRetiredFunding([]);
+    setWithheldFunding(0);
     setSelected(undefined);
     setReceipt(undefined);
     setDetails(undefined);
@@ -282,11 +296,9 @@ export function SandboxApp() {
             z.object({ assets: z.array(liveAssetSchema) }).strict(),
             { signal: abort.signal },
           ),
-          request(
-            '/live/invoices',
-            z.object({ invoices: z.array(liveInvoiceSchema) }).strict(),
-            { signal: abort.signal },
-          ),
+          request('/live/invoices', liveInvoiceListSchema, {
+            signal: abort.signal,
+          }),
           request('/live/readiness', liveReadinessSchema, {
             signal: abort.signal,
           }),
@@ -310,7 +322,7 @@ export function SandboxApp() {
           result.status === 'fulfilled' ? result.value : undefined,
         ) as [
           { assets: LiveAsset[] } | undefined,
-          { invoices: LiveInvoice[] } | undefined,
+          z.infer<typeof liveInvoiceListSchema> | undefined,
           Readiness | undefined,
           ConsentState | undefined,
           z.infer<typeof balanceSchema> | undefined,
@@ -325,7 +337,10 @@ export function SandboxApp() {
           return;
         }
         if (catalog) setAssets(catalog.assets);
-        if (records) setInvoices(records.invoices);
+        if (records) {
+          setInvoices(records.invoices);
+          setWithheld(records.withheld);
+        }
         if (wallet) setReadiness(wallet);
         if (policies) setConsents(policies);
         if (balance) {
@@ -349,6 +364,10 @@ export function SandboxApp() {
               ],
             };
           });
+        if (savedFunding) {
+          setRetiredFunding(savedFunding.retired);
+          setWithheldFunding(savedFunding.withheld);
+        }
         if (
           savedFunding?.review &&
           (!fundingEditingNew.current ||
@@ -428,12 +447,14 @@ export function SandboxApp() {
       !session.signedIn ||
       !invoices.some(
         (invoice) =>
-          invoice.phase === 'issuing' ||
-          invoice.request?.state === 'pending' ||
-          (invoice.payment &&
-            !['confirmed', 'failed', 'cancelled', 'blocked'].includes(
-              invoice.payment.status,
-            )),
+          // Retired records are never re-read, so they never need polling.
+          invoice.connection === 'current' &&
+          (invoice.phase === 'issuing' ||
+            invoice.request?.state === 'pending' ||
+            (!!invoice.payment &&
+              !['confirmed', 'failed', 'cancelled', 'blocked'].includes(
+                invoice.payment.status,
+              ))),
       )
     )
       return;
@@ -1087,6 +1108,40 @@ export function SandboxApp() {
                       )}
                     </p>
                   )}
+                  {retiredFunding.length > 0 && (
+                    <div role="note" id="live-funding-retired">
+                      <p>
+                        Saved under an earlier member connection or API key.
+                        These funding reviews are shown from saved state and
+                        cannot be resumed or retried here, because their
+                        retained operations belong to that earlier connection.
+                        Their XKOVA funding requests are unchanged. Start a new
+                        review under the current connection if funds are still
+                        needed.
+                      </p>
+                      <ul>
+                        {retiredFunding.map((item) => (
+                          <li key={item.reference}>
+                            {item.amount} USD ·{' '}
+                            {item.result
+                              ? `${item.result.state} (last saved)`
+                              : item.attempted
+                                ? 'outcome not saved'
+                                : 'not sent'}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {withheldFunding > 0 && (
+                    <p role="note" id="live-funding-withheld">
+                      Not shown: {withheldFunding} saved funding{' '}
+                      {withheldFunding === 1 ? 'review' : 'reviews'} from
+                      another environment or with an unmatched checkpoint. Saved
+                      records are kept unchanged; open them only under their
+                      original configuration.
+                    </p>
+                  )}
                   <div className="actions">
                     <button
                       className="secondary"
@@ -1437,15 +1492,41 @@ export function SandboxApp() {
                           {invoice.payment?.status ??
                             invoice.request?.state ??
                             invoice.phase}
+                          {invoice.connection === 'retired' &&
+                            ' · Earlier Connection'}
                         </button>
                       ))
                     ) : (
                       <p>No invoices are visible to this member.</p>
                     )}
+                    {withheld > 0 && (
+                      <p role="note" id="live-withheld">
+                        Not shown: {withheld} saved{' '}
+                        {withheld === 1 ? 'invoice' : 'invoices'} from another
+                        environment (a different XKOVA API, application address,
+                        tenant or workspace). Saved records are kept unchanged;
+                        open them only under their original configuration.
+                      </p>
+                    )}
                     {current && (
                       <>
                         <h3>{current.reference}</h3>
                         <p>{current.description}</p>
+                        {retired && (
+                          <p
+                            className="live-status"
+                            role="note"
+                            id="live-retired"
+                          >
+                            Saved under an earlier member connection or API key.
+                            This invoice is shown from saved state and cannot be
+                            changed, approved, signed or cancelled here, because
+                            its retained operations belong to that earlier
+                            connection. Its XKOVA request and payment are
+                            unchanged. Create a new invoice under the current
+                            connection if payment is still needed.
+                          </p>
+                        )}
                         <dl>
                           <dt>Your Role</dt>
                           <dd>{requester ? 'Requester' : 'Named Payer'}</dd>
@@ -1558,7 +1639,8 @@ export function SandboxApp() {
                           </>
                         )}
                         <div className="actions">
-                          {requester &&
+                          {!retired &&
+                            requester &&
                             (current.phase === 'draft' ||
                               (['issuing', 'unknown'].includes(current.phase) &&
                                 !current.request)) && (
@@ -1593,7 +1675,8 @@ export function SandboxApp() {
                                 )}
                               </>
                             )}
-                          {current.request?.state === 'pending' &&
+                          {!retired &&
+                            current.request?.state === 'pending' &&
                             (requester ? (
                               <button
                                 className="danger"
@@ -1620,7 +1703,8 @@ export function SandboxApp() {
                                 </button>
                               </>
                             ))}
-                          {!requester &&
+                          {!retired &&
+                            !requester &&
                             current.payment &&
                             ['pending_sign', 'pending_confirm'].includes(
                               current.payment.status,
@@ -1641,7 +1725,8 @@ export function SandboxApp() {
                                 Authorize and Sign Exact Payment
                               </button>
                             )}
-                          {!requester &&
+                          {!retired &&
+                            !requester &&
                             current.payment?.recovery?.canCancel && (
                               <button
                                 className="danger"
@@ -1667,13 +1752,15 @@ export function SandboxApp() {
                             </button>
                           )}
                         </div>
-                        {requester && current.request?.state === 'pending' && (
-                          <p>
-                            Continue in the named payer’s separate browser
-                            context. This requester session cannot approve or
-                            sign for them.
-                          </p>
-                        )}
+                        {!retired &&
+                          requester &&
+                          current.request?.state === 'pending' && (
+                            <p>
+                              Continue in the named payer’s separate browser
+                              context. This requester session cannot approve or
+                              sign for them.
+                            </p>
+                          )}
                       </>
                     )}
                   </section>

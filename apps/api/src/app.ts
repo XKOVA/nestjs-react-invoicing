@@ -148,7 +148,7 @@ export async function createApp(options: {
       .setDescription(
         'Synthetic preview only. No live SSO, wallet signing or settlement.',
       )
-      .setVersion('0.1.0-preview.1')
+      .setVersion('0.1.0-preview.2')
       .build(),
   );
   const server = app.getHttpAdapter().getInstance();

@@ -62,6 +62,29 @@ export function sameFinancialBinding(
 ) {
   return !!left && JSON.stringify(left) === JSON.stringify(right);
 }
+/**
+ * How a stored binding relates to the current one, after the caller has matched the member.
+ * `current`: identical. `retired`: an earlier registration or key in the same API origin, application
+ * origin, tenant and workspace (after a key or connection replacement). `foreign`: anything else,
+ * including a missing binding. Equivalence is never inferred, and nothing is re-pointed.
+ */
+export type BindingStanding = 'current' | 'retired' | 'foreign';
+export function bindingStanding(
+  stored: FinancialContext | undefined,
+  current: FinancialContext,
+): BindingStanding {
+  if (!stored) return 'foreign';
+  if (sameFinancialBinding(stored, current)) return 'current';
+  const environment = (value: FinancialEnvironment): FinancialEnvironment => ({
+    apiOrigin: value.apiOrigin,
+    applicationOrigin: value.applicationOrigin,
+    tenantId: value.tenantId,
+    workspaceId: value.workspaceId,
+  });
+  return sameFinancialEnvironment(environment(stored), environment(current))
+    ? 'retired'
+    : 'foreign';
+}
 /** Rejects tenant/workspace/origin changes before any retained-resource read or retry. */
 export function sameFinancialEnvironment(
   left: FinancialEnvironment | undefined,

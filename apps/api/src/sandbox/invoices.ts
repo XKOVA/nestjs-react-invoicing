@@ -20,7 +20,7 @@ import { UPSTREAM_TIMEOUT_MS, type SandboxMemberAuth } from './member-auth.js';
 import {
   financialContext,
   financialEnvironment,
-  sameFinancialBinding,
+  bindingStanding,
   sameFinancialEnvironment,
   FINANCIAL_RETENTION_UNTIL,
   FINANCIAL_REPLAY_MS,
@@ -83,6 +83,19 @@ function canonical(value: unknown): string {
         : item,
   );
 }
+/**
+ * How a saved invoice relates to the member connection this request uses.
+ * - `current`: the viewer's stored binding equals the current registration and credential exactly.
+ * - `retired`: same environment (API origin, application origin, tenant, workspace) and the same account
+ *   holder, but an earlier registration or API key. Typical after an expiring key is replaced, because a
+ *   member connection cannot be moved to a new key. Read-only from saved state.
+ * - `foreign`: another environment, or no stored binding to compare. Withheld from the list; refused on access.
+ */
+type Standing = 'current' | 'retired' | 'foreign';
+export const RETIRED_CONNECTION_MESSAGE =
+  'This invoice was saved under an earlier member connection or API key. It is shown from saved state and cannot be changed, approved, signed or cancelled here, because its retained operations belong to that earlier connection. Its XKOVA request and payment are unchanged. Create a new invoice under the current connection if payment is still needed.';
+const FOREIGN_RECORD_MESSAGE =
+  'The stored financial authority belongs to another environment, registration or credential principal. Reconcile it under the original reviewed configuration.';
 type Observation = {
   request?: RequestResource;
   payment?: PaymentResource;
@@ -130,32 +143,48 @@ export class SandboxInvoices {
    * stored terminal recovery read) make no upstream call. Others reconcile with bounded concurrency; their
    * upstream reads run without a lock or a held database connection.
    */
-  async list(context: Context) {
+  /**
+   * A binding mismatch is scoped to the record: retired-connection invoices are returned read-only from saved
+   * state with no XKOVA call, and foreign records are withheld and counted. Neither blocks the rest of the list.
+   */
+  async list(
+    context: Context,
+  ): Promise<{ invoices: LiveInvoice[]; withheld: number }> {
     const records = await this.store.list(context.session.accountHolderId);
     const visible = records.filter(
       (record) =>
         record.requesterId === context.session.accountHolderId ||
         record.phase !== 'draft',
     );
-    for (const record of visible) this.assertParty(record, context);
-    const invoices: LiveInvoice[] = new Array(visible.length);
+    for (const record of visible) this.assertVisible(record, context);
+    const shown: { record: InvoiceRecord; standing: Standing }[] = [];
+    let withheld = 0;
+    for (const record of visible) {
+      const standing = this.standing(record, context);
+      if (standing === 'foreign') withheld++;
+      else shown.push({ record, standing });
+    }
+    const invoices: LiveInvoice[] = new Array(shown.length);
     let next = 0;
     const worker = async () => {
-      while (next < visible.length) {
+      while (next < shown.length) {
         const index = next++;
-        const record = visible[index]!;
-        invoices[index] = this.settled(record)
-          ? this.projectWithRecovery(record)
-          : await this.refresh(context, record);
+        const { record, standing } = shown[index]!;
+        invoices[index] =
+          standing === 'retired'
+            ? this.projectWithRecovery(record, 'retired')
+            : this.settled(record)
+              ? this.projectWithRecovery(record)
+              : await this.refresh(context, record);
       }
     };
     await Promise.all(
       Array.from(
-        { length: Math.min(LIST_RECONCILE_CONCURRENCY, visible.length) },
+        { length: Math.min(LIST_RECONCILE_CONCURRENCY, shown.length) },
         worker,
       ),
     );
-    return invoices;
+    return { invoices, withheld };
   }
   /** Same idempotency identity with changed input conflicts, including after a process restart. */
   async create(context: Context, input: LiveDraftInput, key: string) {
@@ -355,7 +384,23 @@ export class SandboxInvoices {
   /** Every resource/detail refresh rechecks both local participation and upstream exact requester/payer binding. */
   async read(context: Context, id: string) {
     // No exact request-ID/idempotency lookup is published. Matching memo/input never establishes operation identity.
-    return this.refresh(context, await this.require(id, context));
+    const record = await this.store.get(id);
+    if (!record) throw new NotFoundException('Invoice not found');
+    this.assertVisible(record, context);
+    const standing = this.standing(record, context);
+    if (standing === 'foreign')
+      throw new ConflictException(FOREIGN_RECORD_MESSAGE);
+    // Saved state only: the current credential never reads or rewrites a retired connection's record.
+    if (standing === 'retired')
+      return this.projectWithRecovery(record, 'retired');
+    return this.refresh(context, record);
+  }
+  /** Reads that lead to an action refuse a retired-connection invoice before any XKOVA call. */
+  private async readCurrent(context: Context, id: string) {
+    const invoice = await this.read(context, id);
+    if (invoice.connection === 'retired')
+      throw new ConflictException(RETIRED_CONNECTION_MESSAGE);
+    return invoice;
   }
   async decide(
     context: Context,
@@ -488,7 +533,7 @@ export class SandboxInvoices {
   }
   /** Normal member recovery, bound to this invoice's exact payment and participants. */
   async recovery(context: Context, id: string) {
-    const invoice = await this.read(context, id);
+    const invoice = await this.readCurrent(context, id);
     if (!invoice.payment)
       throw new ConflictException('This invoice has no resulting payment');
     return invoice;
@@ -600,12 +645,20 @@ export class SandboxInvoices {
       },
     };
   }
-  private projectWithRecovery(record: InvoiceRecord): LiveInvoice {
-    const projected = this.project(record);
+  private projectWithRecovery(
+    record: InvoiceRecord,
+    connection: LiveInvoice['connection'] = 'current',
+  ): LiveInvoice {
+    const projected = this.project(record, connection);
     if (!projected.payment || !record.lastRecovery) return projected;
+    // A retired connection's saved recovery never offers continuation or cancellation.
+    const recovery =
+      connection === 'retired'
+        ? { ...record.lastRecovery, canContinue: false, canCancel: false }
+        : record.lastRecovery;
     return liveInvoiceSchema.parse({
       ...projected,
-      payment: { ...projected.payment, recovery: record.lastRecovery },
+      payment: { ...projected.payment, recovery },
     });
   }
   /** No upstream read can change this record: nothing issued yet, or a terminal outcome already observed. */
@@ -681,7 +734,7 @@ export class SandboxInvoices {
 
   /** Only the exact payer can initiate fresh signing of the authoritative resulting payment. */
   async signingPayment(context: Context, id: string) {
-    const invoice = await this.read(context, id);
+    const invoice = await this.readCurrent(context, id);
     if (invoice.payerId !== context.session.accountHolderId)
       throw new ForbiddenException(
         'Only the named payer can authorize this payment',
@@ -841,7 +894,8 @@ export class SandboxInvoices {
     this.assertParty(record, context);
     return record;
   }
-  private assertParty(record: InvoiceRecord, context: Context) {
+  /** Participation only: the member is the requester, or the named payer of an issued invoice. */
+  private assertVisible(record: InvoiceRecord, context: Context) {
     if (
       ![record.requesterId, record.payerId].includes(
         context.session.accountHolderId,
@@ -850,20 +904,37 @@ export class SandboxInvoices {
         record.requesterId !== context.session.accountHolderId)
     )
       throw new NotFoundException('Invoice not found');
-    const binding = financialContext(this.settings, context.binding.settings);
-    if (
-      !sameFinancialEnvironment(
-        record.environment,
-        financialEnvironment(this.settings),
-      ) ||
-      (record.requesterId === context.session.accountHolderId
-        ? !sameFinancialBinding(record.requesterBinding, binding)
-        : !!record.payerBinding &&
-          !sameFinancialBinding(record.payerBinding, binding))
-    )
-      throw new ConflictException(
-        'The stored financial authority belongs to another environment, registration or credential principal. Reconcile it under the original reviewed configuration.',
-      );
+  }
+  /**
+   * Compares the viewer's own stored binding with the current one. A payer who has not yet acted has no
+   * binding of their own and follows the current connection, as before. Equivalence is never inferred:
+   * `retired` needs an exact environment match inside the stored binding, and nothing is re-pointed.
+   */
+  private standing(record: InvoiceRecord, context: Context): Standing {
+    const environment = financialEnvironment(this.settings);
+    if (!sameFinancialEnvironment(record.environment, environment))
+      return 'foreign';
+    const own =
+      record.requesterId === context.session.accountHolderId
+        ? record.requesterBinding
+        : record.payerBinding;
+    if (!own)
+      return record.requesterId === context.session.accountHolderId
+        ? 'foreign'
+        : 'current';
+    return bindingStanding(
+      own,
+      financialContext(this.settings, context.binding.settings),
+    );
+  }
+  /** Every mutation and authoritative read: only a current-connection record proceeds. */
+  private assertParty(record: InvoiceRecord, context: Context) {
+    this.assertVisible(record, context);
+    const standing = this.standing(record, context);
+    if (standing === 'foreign')
+      throw new ConflictException(FOREIGN_RECORD_MESSAGE);
+    if (standing === 'retired')
+      throw new ConflictException(RETIRED_CONNECTION_MESSAGE);
   }
   private assertRequester(record: InvoiceRecord, context: Context) {
     if (record.requesterId !== context.session.accountHolderId)
@@ -871,7 +942,10 @@ export class SandboxInvoices {
         'Only the requester can change this invoice',
       );
   }
-  private project(record: InvoiceRecord): LiveInvoice {
+  private project(
+    record: InvoiceRecord,
+    connection: LiveInvoice['connection'] = 'current',
+  ): LiveInvoice {
     const {
       environment: _environment,
       requesterBinding: _requesterBinding,
@@ -890,6 +964,6 @@ export class SandboxInvoices {
       expiresAt: _expiresAt,
       ...safe
     } = record;
-    return liveInvoiceSchema.parse(safe);
+    return liveInvoiceSchema.parse({ ...safe, connection });
   }
 }

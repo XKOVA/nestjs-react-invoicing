@@ -9,7 +9,7 @@ import { RecordCipher } from '../persistence/cipher.js';
 import { KeyedMutex } from '../persistence/local-lock.js';
 
 /** Confidential application state. Attempts are written before upstream mutation and are retained across restarts. */
-export interface InvoiceRecord extends LiveInvoice {
+export interface InvoiceRecord extends Omit<LiveInvoice, 'connection'> {
   environment: FinancialEnvironment;
   requesterBinding: FinancialContext;
   payerBinding?: FinancialContext;

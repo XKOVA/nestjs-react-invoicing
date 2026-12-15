@@ -117,6 +117,20 @@ export const liveInvoiceSchema = liveDraftInput
       .nullable(),
     payment: livePaymentSchema.nullable(),
     updatedAt: z.string(),
+    /**
+     * `current`: saved under the member connection and API key this application uses now.
+     * `retired`: saved under an earlier member connection or key of the same tenant, workspace and
+     * account holder (for example after an expiring key was replaced). It is shown from saved state,
+     * makes no XKOVA call and accepts no action. It is never re-pointed to the current connection.
+     */
+    connection: z.enum(['current', 'retired']),
+  })
+  .strict();
+/** The member's invoice list. `withheld` counts saved records from another environment, never shown. */
+export const liveInvoiceListSchema = z
+  .object({
+    invoices: z.array(liveInvoiceSchema),
+    withheld: z.number().int().nonnegative(),
   })
   .strict();
 export const liveSessionSchema = z.discriminatedUnion('signedIn', [
