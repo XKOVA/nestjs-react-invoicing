@@ -221,7 +221,10 @@ async function fixture(
         has_more: false,
       });
     if (path === '/live/invoices' && method === 'GET')
-      return json({ invoices: state.invoice ? [state.invoice] : [] });
+      return json({
+        invoices: state.invoice ? [state.invoice] : [],
+        withheld: 0,
+      });
     if (path === '/live/invoices' && method === 'POST') {
       state.saveKeys.push(route.request().headers()['idempotency-key']!);
       if (state.failSave) {
@@ -249,11 +252,16 @@ async function fixture(
         request: null,
         payment: null,
         updatedAt: new Date().toISOString(),
+        connection: 'current',
       };
       return json(state.invoice, 201);
     }
     if (path === '/live/funding' && method === 'GET')
-      return json({ review: state.fundingReview ?? null });
+      return json({
+        review: state.fundingReview ?? null,
+        retired: [],
+        withheld: 0,
+      });
     if (path === '/live/funding') {
       const input = route.request().postDataJSON();
       state.fundingReferences = [

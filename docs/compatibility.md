@@ -1,4 +1,4 @@
-# Compatibility: 0.1.0-preview.1
+# Compatibility: 0.1.0-preview.2
 
 ## Tested Versions
 
@@ -8,7 +8,7 @@
 | TypeScript                  | 5.9.3, strict                                             |
 | NestJS / Swagger            | 12.6.3 / 12.1.3                                           |
 | React / Vite / React plugin | 19.3.1 / 8.4.1 / 6.3.1                                    |
-| Server SDK / openid-client  | `@xkova/sdk` 0.1.0-alpha.23 (exact pin) / 6.9.1           |
+| Server SDK / openid-client  | `@xkova/sdk` 0.1.0-alpha.24 (exact pin) / 6.9.1           |
 | Zod / pg / Vitest           | 4.6.7 / 8.23.1 / 5.1.2                                    |
 | Playwright / Chromium / axe | 1.65.2 / 159.0.8154.6 / 4.14.1                            |
 | PostgreSQL                  | 17.11, digest-pinned multi-architecture image             |

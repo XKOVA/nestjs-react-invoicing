@@ -24,6 +24,8 @@ Status: The setup order below has not been timed end to end from a new account. 
 9. Select the eligible chain and asset and review fees, policy and entitlements. The preview's fixture network and assets do not exist in a real sandbox.
 10. Optional: to use the webhook route, register a reachable URL for `/api/webhooks/xkova` and create a separate read-only observer key. See [webhook receipts](webhook-original-receipts.md).
 
+Before a product key expires, repeat steps 4 to 6 with a new key and a new Member Authentication application (an application cannot be moved to another key), then update the server configuration. Existing invoices and funding reviews stay visible as read-only earlier-connection records; see [existing invoices and funding after replacing a key or connection](live-integration.md#existing-invoices-and-funding-after-replacing-a-key-or-connection).
+
 When the sandbox application starts, it reads the registration and checks it against its configuration without changing anything. Funding, approvals, fresh authorization and signing happen only when a member acts in the running app.
 
 ### Runtime Key Permissions

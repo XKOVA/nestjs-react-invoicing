@@ -298,7 +298,7 @@ export async function createSandboxApp(
     @Get('live/invoices')
     async listInvoices(@Req() request: Request) {
       empty.parse(request.query);
-      return { invoices: await invoices.list(await auth.require(request)) };
+      return invoices.list(await auth.require(request));
     }
     @Get('live/invoices/:id')
     async invoice(@Param('id') id: string, @Req() request: Request) {

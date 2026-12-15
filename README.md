@@ -59,6 +59,8 @@ flowchart LR
 
 The server checks these registrations at startup and stops if any value differs from its configuration.
 
+API keys expire, and a member authentication application cannot be moved to a new key, so replacing an expiring key means a new application and key. Invoices and funding reviews you already saved stay visible after the replacement, marked as from an earlier connection and read-only; new invoices and funding use the new connection. See [existing invoices and funding after replacing a key or connection](docs/live-integration.md#existing-invoices-and-funding-after-replacing-a-key-or-connection).
+
 ### Provider Guides
 
 - [Auth0](docs/providers/auth0.md)

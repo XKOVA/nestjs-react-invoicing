@@ -62,6 +62,24 @@ export function sandboxInvoiceTour(
         },
       ],
     };
+  if (
+    invoice.connection === 'retired' &&
+    invoice.payment?.status !== 'confirmed'
+  )
+    return {
+      id: `live:${invoice.id}:retired`,
+      title: 'Saved Under an Earlier Connection',
+      instruction:
+        'This invoice is shown from saved state and accepts no action. Create a new invoice under the current connection if payment is still needed.',
+      actionTarget: '#live-retired',
+      points: [
+        {
+          target: '#live-retired',
+          title: 'Kept, Never Re-Pointed',
+          body: 'Replacing an API key or member connection keeps earlier invoices visible. They stay bound to the connection that created them.',
+        },
+      ],
+    };
   const stage =
     invoice.phase === 'draft'
       ? 'issue'

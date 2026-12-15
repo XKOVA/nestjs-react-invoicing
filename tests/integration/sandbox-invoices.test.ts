@@ -806,13 +806,175 @@ describe('IN-L01/IN-L02 confidential invoice HTTP + PostgreSQL + signed local pr
         .get(`/api/live/invoices/${id}`)
         .set('Cookie', owner.cookie)
         .expect(409);
-      await request(server)
+      // The changed API origin persists across later changes, so the saved review stays foreign:
+      // withheld and counted in the view, and refused when the same reference is retried.
+      const view = await request(server)
         .get('/api/live/funding')
         .set('Cookie', payer.cookie)
-        .expect(409);
+        .expect(200);
+      expect(view.body).toEqual({ review: null, retired: [], withheld: 1 });
       await post(server, upstream, payer, '/live/funding', input).expect(409);
     }
     expect(upstream.observed.requestKeys).toHaveLength(0);
     expect(upstream.observed.fundingKeys).toHaveLength(1);
+  });
+  it('keeps the funding view after an expiring key and member connection are replaced, listing the earlier review retired with no XKOVA call', async () => {
+    const upstream = oidcUpstream(databaseUrl);
+    const base = upstream.fetchImpl,
+      fundingCalls: string[] = [];
+    upstream.fetchImpl = async (input, options) => {
+      const path = new URL(String(input)).pathname;
+      if (path.includes('/funding-requests') || path.includes('/ramps'))
+        fundingCalls.push(path);
+      return base(input, options);
+    };
+    let server = await start(upstream);
+    let payer = await login(server, upstream, 'cognito', 'payer-subject');
+    const earlier = {
+      reference: randomUUID(),
+      tokenId: upstream.asset.token_deployment_id,
+      amount: '25.00',
+    };
+    const pending = await post(
+      server,
+      upstream,
+      payer,
+      '/live/funding',
+      earlier,
+    ).expect(201);
+    expect(pending.body.state).toBe('pending_issuance');
+    // Replacement: a new registration bound to a new key. The old one cannot be rebound.
+    await app!.close();
+    app = undefined;
+    upstream.settings.providers.forEach((p) => {
+      p.applicationId = randomUUID();
+      p.apiKeyId = randomUUID();
+      p.apiKey += '-replacement';
+    });
+    server = await start(upstream);
+    payer = await login(server, upstream, 'cognito', 'payer-subject');
+    fundingCalls.length = 0;
+    const view = await request(server)
+      .get('/api/live/funding')
+      .set('Cookie', payer.cookie)
+      .expect(200);
+    expect(view.body).toEqual({
+      review: null,
+      retired: [
+        {
+          reference: earlier.reference,
+          tokenId: earlier.tokenId,
+          amount: earlier.amount,
+          attempted: true,
+          result: pending.body,
+        },
+      ],
+      withheld: 0,
+    });
+    expect(fundingCalls).toEqual([]);
+    const refused = await post(
+      server,
+      upstream,
+      payer,
+      '/live/funding',
+      earlier,
+    ).expect(409);
+    expect(refused.body.message).toContain('earlier member connection');
+    expect(fundingCalls).toEqual([]);
+    expect(upstream.observed.fundingKeys).toHaveLength(1);
+    // New work uses the current connection; the earlier review is kept, not re-pointed or deleted.
+    const next = { ...earlier, reference: randomUUID(), amount: '10.00' };
+    await post(server, upstream, payer, '/live/funding', next).expect(201);
+    expect(upstream.observed.fundingKeys).toHaveLength(2);
+    const after = await request(server)
+      .get('/api/live/funding')
+      .set('Cookie', payer.cookie)
+      .expect(200);
+    expect(after.body.review.reference).toBe(next.reference);
+    expect(
+      after.body.retired.map((r: { reference: string }) => r.reference),
+    ).toEqual([earlier.reference]);
+    expect(after.body.withheld).toBe(0);
+  });
+  it('keeps the invoice list after an expiring key and member connection are replaced, flagging old records retired with no XKOVA call', async () => {
+    const upstream = oidcUpstream(databaseUrl);
+    const base = upstream.fetchImpl,
+      requestReads: string[] = [];
+    upstream.fetchImpl = async (input, options) => {
+      const path = new URL(String(input)).pathname;
+      if (path.includes('/payment-requests/')) requestReads.push(path);
+      return base(input, options);
+    };
+    let server = await start(upstream);
+    let owner = await login(server, upstream, 'auth0');
+    const payer = await login(server, upstream, 'cognito', 'payer-subject');
+    const issued = await create(server, upstream, owner, payer),
+      drafted = await create(server, upstream, owner, payer);
+    await post(server, upstream, owner, `/live/invoices/${issued}/issue`, {
+      revision: 1,
+    }).expect(201);
+    // Replacement: a new registration bound to a new key. The old one cannot be rebound.
+    await app!.close();
+    app = undefined;
+    upstream.settings.providers.forEach((p) => {
+      p.applicationId = randomUUID();
+      p.apiKeyId = randomUUID();
+      p.apiKey += '-replacement';
+    });
+    server = await start(upstream);
+    owner = await login(server, upstream, 'auth0');
+    requestReads.length = 0;
+    const list = await request(server)
+      .get('/api/live/invoices')
+      .set('Cookie', owner.cookie)
+      .expect(200);
+    expect(list.body.withheld).toBe(0);
+    expect(
+      Object.fromEntries(
+        list.body.invoices.map((i: { id: string; connection: string }) => [
+          i.id,
+          i.connection,
+        ]),
+      ),
+    ).toEqual({ [issued]: 'retired', [drafted]: 'retired' });
+    const detail = await request(server)
+      .get(`/api/live/invoices/${issued}`)
+      .set('Cookie', owner.cookie)
+      .expect(200);
+    expect(detail.body.connection).toBe('retired');
+    expect(detail.body.request.state).toBe('pending');
+    expect(requestReads).toEqual([]);
+    const refused = await post(
+      server,
+      upstream,
+      owner,
+      `/live/invoices/${drafted}/issue`,
+      { revision: 1 },
+    ).expect(409);
+    expect(refused.body.message).toContain('earlier member connection');
+    await post(
+      server,
+      upstream,
+      owner,
+      `/live/invoices/${issued}/cancel`,
+    ).expect(409);
+    expect(upstream.observed.requestKeys).toHaveLength(1);
+    expect(requestReads).toEqual([]);
+    // Both records are retained, not deleted or re-pointed, and new work uses the current connection.
+    expect(
+      await pool.query('SELECT 1 FROM sandbox_invoices WHERE id=ANY($1)', [
+        [issued, drafted],
+      ]),
+    ).toMatchObject({ rowCount: 2 });
+    const fresh = await create(server, upstream, owner, payer);
+    const after = await request(server)
+      .get('/api/live/invoices')
+      .set('Cookie', owner.cookie)
+      .expect(200);
+    expect(
+      after.body.invoices.find((i: { id: string }) => i.id === fresh)
+        .connection,
+    ).toBe('current');
+    expect(after.body.invoices).toHaveLength(3);
   });
 });
