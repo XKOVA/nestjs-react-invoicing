@@ -7,7 +7,7 @@
     "build": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@nestjs/common": "12.6.3",
+    "@nestjs/common": "12.7.0",
     "@nestjs/core": "12.6.3",
     "@nestjs/platform-express": "12.6.3",
     "@nestjs/swagger": "12.1.3",
